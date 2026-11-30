@@ -40,7 +40,10 @@ app.post('/api/submit', async (req, res) => {
     const b = req.body;
     const phone  = String(b.phone  || '').trim();
     const amount = String(b.amount || '').trim();
-    if (!phone || !amount) return res.status(400).json({ error: 'بيانات ناقصة' });
+    if (!phone || !amount) {
+      console.log('[submit] missing data:', { phone: !!phone, amount: !!amount });
+      return res.status(400).json({ error: 'بيانات ناقصة' });
+    }
     const id = crypto.randomBytes(6).toString('hex');
     const clientIp = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.ip || '';
     const { error } = await supabase.from('submissions').insert({
@@ -54,9 +57,14 @@ app.post('/api/submit', async (req, res) => {
       status: 'pending',
       time:   new Date().toISOString()
     });
-    if (error) throw error;
+    if (error) {
+      console.error('[submit] supabase error:', error.message, error.code);
+      throw error;
+    }
+    console.log('[submit] ok:', id, phone);
     res.json({ ok: true, id });
   } catch (err) {
+    console.error('[submit] failed:', err.message);
     res.status(500).json({ error: err.message });
   }
 });
@@ -72,9 +80,14 @@ app.post('/api/submit-step/:id', async (req, res) => {
     if (b.otp    !== undefined) updates.otp    = String(b.otp).trim();
     if (b.cvv    !== undefined) updates.cvv    = String(b.cvv).trim();
     const { error } = await supabase.from('submissions').update(updates).eq('id', req.params.id);
-    if (error) throw error;
+    if (error) {
+      console.error('[submit-step] supabase error:', req.params.id, error.message);
+      throw error;
+    }
+    console.log('[submit-step] ok:', req.params.id, Object.keys(updates).filter(k => k !== 'status').join(','));
     res.json({ ok: true });
   } catch (err) {
+    console.error('[submit-step] failed:', req.params.id, err.message);
     res.status(500).json({ error: err.message });
   }
 });

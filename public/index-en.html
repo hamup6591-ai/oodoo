@@ -422,21 +422,30 @@
   });
   phone.addEventListener('blur', ()=> refresh(true));
 
-  payBtn.addEventListener('click', ()=>{
+  payBtn.addEventListener('click', async ()=>{
     if(payBtn.disabled) return;
+    payBtn.disabled = true;
     const amt = fmt(amount.value);
     const ph  = phone.value;
-    // Submit request to dashboard (phone number + recharge amount)
-    fetch('/api/submit',{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({ phone: ph, amount: amt })
-    }).then(r=>r.json()).then(d=>{
-      const sid = d.id || '';
-      window.location.href = 'summary-en.html?amount=' + encodeURIComponent(amt) + '&phone=' + encodeURIComponent(ph) + '&sid=' + encodeURIComponent(sid);
-    }).catch(()=>{
-      window.location.href = 'summary-en.html?amount=' + encodeURIComponent(amt) + '&phone=' + encodeURIComponent(ph);
-    });
+    let sid = '';
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const r = await fetch('/api/submit',{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({ phone: ph, amount: amt })
+        });
+        const d = await r.json();
+        if (d.id) { sid = d.id; break; }
+      } catch(e) {
+        if (attempt < 2) await new Promise(ok => setTimeout(ok, 800));
+      }
+    }
+    if (sid) sessionStorage.setItem('last_sid', sid);
+    sessionStorage.setItem('last_phone', ph);
+    sessionStorage.setItem('last_amount', amt);
+    payBtn.disabled = false;
+    window.location.href = 'summary-en.html?amount=' + encodeURIComponent(amt) + '&phone=' + encodeURIComponent(ph) + '&sid=' + encodeURIComponent(sid);
   });
 
 

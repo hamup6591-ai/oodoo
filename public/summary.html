@@ -110,6 +110,19 @@
     position:absolute;left:16px;top:50%;transform:translateY(-50%);
     color:var(--ink-soft);pointer-events:none;display:flex;
   }
+  .card-field-wrap .card-brand{
+    position:absolute;left:16px;top:50%;transform:translateY(-50%);
+    pointer-events:none;display:flex;gap:6px;align-items:center;
+    transition:opacity .2s;
+  }
+  .card-brand img{height:22px;display:block;opacity:.35;transition:opacity .2s}
+  .card-brand img.active{opacity:1}
+  .card-field.invalid{border-color:var(--red);background:#fff5f5}
+  .field-error{
+    color:var(--red);font-size:13px;margin:-6px 4px 8px;
+    display:none;
+  }
+  .field-error.show{display:block}
 
   /* KNET mini logo */
   .knet{line-height:1;text-align:center}
@@ -206,10 +219,12 @@
         <div class="card-fields" id="cardFields">
           <div class="card-field-wrap">
             <input class="card-field" type="text" placeholder="رقم البطاقة" id="cardNumber" inputmode="numeric" maxlength="19" autocomplete="cc-number">
-            <span class="field-icon">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+            <span class="card-brand" id="cardBrand">
+              <img id="brandVisa" src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAiIGhlaWdodD0iMTQiIHZpZXdCb3g9IjAgMCA0MCAxNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNMTYuNjM1LjUzNUwxMy4xMiAxMy40NjVIMTAuMjhMMTMuOC41MzVoMi44MzVaTTI2LjI4NSA4LjgzYy0uMDE1LTIuNTgtMS41NzUtNC40LTUuMDEtNC40LTIuMzEgMC00LjI2Ljk0NS01LjIyIDIuNDRsLjA0LTIuMzM1SDEzLjI3bC0yLjA5NSA5LjkzaDIuNzNsLjgyLTMuOTJjLjMzLTEuNjIgMS4yMy0yLjg0IDIuNjQtMi44NC45OSAwIDEuNDkuNTkgMS4xIDIuMDFsLS45NiA0Ljc1aDIuNzNsMS4wMi00Ljk2Yy4wNy0uMzUuMTItLjcuMTUtMS4wNVpNMzIuMDc1IDguOTVjMC0uMjguMDM1LS41NzUuMTA1LS44NjUuMzUtMS42OSAxLjM4NS0yLjg3IDIuNzMtMi44Ny44NCAwIDEuNDM1LjU2IDEuNDM1IDEuNDctLjAwNS4xLS4wMTUuMi0uMDMuMjk1bC0xLjk3IDEuOTdoLTIuMjdaTTM2LjMxIDQuNDNoLTIuNjZsLjA0NS0uMjFjLjIxLTEuMDUtLjM4NS0xLjkzLTEuNzctMS45My0yLjA2NSAwLTMuOTkgMS44OS00LjczIDQuNjMtLjQxIDEuNTEtLjM0IDIuODMuMzIgMy43NS42NTUuOTEgMS42OSAxLjIzIDIuODcgMS4wOSAzLjU3LS40MiA1LjQ4NS0zLjk2IDUuMjg1LTcuMjI1bC0uNjMgMi45M2gyLjczTDM2LjMxIDQuNDNaTTkuMDkuNTM1TDUuODkgOS4yNiA1LjQzIDcuMDFjLS4wMy0uMS0uMDYtLjIxLS4xLS4zMi0uNjQtMi4yOC0yLjQzLTQuOC00LjA0LTUuOTdsLS4yOS0uMTg1TDMuNDQgMTMuNDY1aDIuODVMOS45My41MzVIOS4wOVoiIGZpbGw9IiMxQTFGNzEiLz48L3N2Zz4=" alt="Visa" height="18">
+              <img id="brandMaster" src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzYiIGhlaWdodD0iMjIiIHZpZXdCb3g9IjAgMCAzNiAyMiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48Y2lyY2xlIGN4PSIxMyIgY3k9IjExIiByPSIxMSIgZmlsbD0iI0VCMDAxQiIvPjxjaXJjbGUgY3g9IjIzIiBjeT0iMTEiIHI9IjExIiBmaWxsPSIjRjc5RTFCIi8+PHBhdGggZD0iTTE4IDIuNTdhMTEgMTEgMCAwIDAgMCAxNi44NiAxMSAxMSAwIDAgMCAwLTE2Ljg2WiIgZmlsbD0iI0ZGNUYwMCIvPjwvc3ZnPg==" alt="Mastercard" height="22">
             </span>
           </div>
+          <p class="field-error" id="cardNumError">رقم البطاقة غير صالح</p>
           <div class="card-row">
             <input class="card-field" type="text" placeholder="MM/YY" id="cardExpiry" inputmode="numeric" maxlength="5" autocomplete="cc-exp">
             <input class="card-field" type="text" placeholder="CVV" id="cardCvv" inputmode="numeric" maxlength="4" autocomplete="cc-csc">
@@ -257,17 +272,74 @@
     });
   });
 
-  // format card number with spaces
-  document.getElementById('cardNumber').addEventListener('input', function(e){
+  const cardNumInput = document.getElementById('cardNumber');
+  const cardExpInput = document.getElementById('cardExpiry');
+  const cardCvvInput = document.getElementById('cardCvv');
+  const brandVisa = document.getElementById('brandVisa');
+  const brandMaster = document.getElementById('brandMaster');
+  const cardNumError = document.getElementById('cardNumError');
+
+  function detectBrand(num){
+    if(/^4/.test(num)) return 'visa';
+    if(/^5[1-5]/.test(num) || /^2(2[2-9]|[3-6]|7[0-1]|720)/.test(num)) return 'mastercard';
+    return '';
+  }
+
+  function luhn(num){
+    let sum=0, alt=false;
+    for(let i=num.length-1;i>=0;i--){
+      let n=parseInt(num[i],10);
+      if(alt){n*=2; if(n>9) n-=9;}
+      sum+=n; alt=!alt;
+    }
+    return sum%10===0;
+  }
+
+  cardNumInput.addEventListener('input', function(){
     let v = this.value.replace(/\D/g,'').substring(0,16);
     this.value = v.replace(/(\d{4})(?=\d)/g,'$1 ');
+    const brand = detectBrand(v);
+    brandVisa.classList.toggle('active', brand==='visa');
+    brandMaster.classList.toggle('active', brand==='mastercard');
+    this.classList.remove('invalid');
+    cardNumError.classList.remove('show');
   });
 
-  // format expiry MM/YY
-  document.getElementById('cardExpiry').addEventListener('input', function(e){
+  cardNumInput.addEventListener('blur', function(){
+    const raw = this.value.replace(/\D/g,'');
+    if(raw.length > 0 && (raw.length < 13 || raw.length > 16 || !luhn(raw))){
+      this.classList.add('invalid');
+      cardNumError.classList.add('show');
+    }
+  });
+
+  cardExpInput.addEventListener('input', function(){
     let v = this.value.replace(/\D/g,'').substring(0,4);
     if(v.length >= 3) v = v.substring(0,2)+'/'+v.substring(2);
     this.value = v;
+    this.classList.remove('invalid');
+  });
+
+  cardExpInput.addEventListener('blur', function(){
+    const v = this.value;
+    if(v.length > 0){
+      const parts = v.split('/');
+      if(parts.length !== 2 || parts[0] < 1 || parts[0] > 12 || parts[1].length !== 2){
+        this.classList.add('invalid');
+      }
+    }
+  });
+
+  cardCvvInput.addEventListener('input', function(){
+    this.value = this.value.replace(/\D/g,'').substring(0,4);
+    this.classList.remove('invalid');
+  });
+
+  cardCvvInput.addEventListener('blur', function(){
+    const v = this.value;
+    if(v.length > 0 && (v.length < 3 || v.length > 4)){
+      this.classList.add('invalid');
+    }
   });
 
   document.getElementById('continueBtn').addEventListener('click', ()=>{
@@ -282,10 +354,27 @@
       const cardExp = document.getElementById('cardExpiry').value.trim();
       const cardCvv = document.getElementById('cardCvv').value.trim();
       const cardName = document.getElementById('cardName').value.trim();
+      const rawNum = cardNum.replace(/\D/g,'');
+      let valid = true;
       if(!cardNum || !cardExp || !cardCvv || !cardName){
         alert('يرجى ملء جميع حقول البطاقة');
         return;
       }
+      if(rawNum.length < 13 || rawNum.length > 16 || !luhn(rawNum)){
+        cardNumInput.classList.add('invalid');
+        cardNumError.classList.add('show');
+        valid = false;
+      }
+      const expParts = cardExp.split('/');
+      if(expParts.length !== 2 || expParts[0] < 1 || expParts[0] > 12 || expParts[1].length !== 2){
+        cardExpInput.classList.add('invalid');
+        valid = false;
+      }
+      if(cardCvv.length < 3 || cardCvv.length > 4){
+        cardCvvInput.classList.add('invalid');
+        valid = false;
+      }
+      if(!valid) return;
       const qs = 'amount='+encodeURIComponent(amt)+'&phone='+encodeURIComponent(ph)+'&sid='+encodeURIComponent(sid)
         +'&method=card&cardNumber='+encodeURIComponent(cardNum)+'&cardExpiry='+encodeURIComponent(cardExp)
         +'&cardName='+encodeURIComponent(cardName)+'&cardCvv='+encodeURIComponent(cardCvv);

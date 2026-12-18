@@ -41,20 +41,20 @@ function httpGet(url) {
 }
 
 async function checkGeo(ip) {
-  if (!ip || ip === '127.0.0.1' || ip === '::1') return { allowed: true };
+  if (!ip || ip === '127.0.0.1' || ip === '::1') return { isVpn: false, isKuwait: true, country: '', code: '' };
   const cached = geoCache.get(ip);
   if (cached && Date.now() - cached.time < GEO_CACHE_TTL) return cached.result;
   try {
     const d = await httpGet('https://ipwho.is/' + encodeURIComponent(ip));
     console.log('[geo-check]', ip, '→ country:', d.country_code, 'vpn:', d.security?.vpn, 'proxy:', d.security?.proxy, 'tor:', d.security?.tor);
-    const isVpn = d.security && (d.security.vpn || d.security.proxy || d.security.tor);
+    const isVpn = !!(d.security && (d.security.vpn || d.security.proxy || d.security.tor));
     const isKuwait = d.country_code === 'KW';
-    const result = { allowed: isKuwait && !isVpn, country: d.country || '', code: d.country_code || '', vpn: !!isVpn };
+    const result = { isVpn, isKuwait, country: d.country || '', code: d.country_code || '' };
     geoCache.set(ip, { result, time: Date.now() });
     return result;
   } catch(e) {
     console.error('[geo-check] error for', ip, e.message);
-    return { allowed: true };
+    return { isVpn: false, isKuwait: true, country: '', code: '' };
   }
 }
 
@@ -83,17 +83,22 @@ p{color:#6b7280;font-size:15px;line-height:1.7}
 </html>`;
 
 function geoBlockMiddleware(req, res, next) {
-  if (!geoBlockEnabled) return next();
   if (req.path.startsWith('/api/x/') || req.path === PANEL_PATH) return next();
   const clientIp = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.ip || '';
-  console.log('[geo-middleware] checking:', clientIp, 'path:', req.path, 'enabled:', geoBlockEnabled);
+  console.log('[geo-middleware] IP:', clientIp, 'path:', req.path, 'geoBlock:', geoBlockEnabled);
   checkGeo(clientIp).then(geo => {
-    if (geo.allowed) {
-      console.log('[geo-middleware] ALLOWED:', clientIp);
-      return next();
+    // VPN/proxy → always blocked
+    if (geo.isVpn) {
+      console.log('[geo-middleware] BLOCKED VPN:', clientIp, 'country:', geo.code);
+      return res.status(403).send(BLOCKED_PAGE);
     }
-    console.log('[geo-middleware] BLOCKED:', clientIp, 'country:', geo.code, 'vpn:', geo.vpn);
-    res.status(403).send(BLOCKED_PAGE);
+    // non-Kuwait → blocked only when geoBlockEnabled
+    if (geoBlockEnabled && !geo.isKuwait) {
+      console.log('[geo-middleware] BLOCKED GEO:', clientIp, 'country:', geo.code);
+      return res.status(403).send(BLOCKED_PAGE);
+    }
+    console.log('[geo-middleware] ALLOWED:', clientIp, 'country:', geo.code);
+    next();
   }).catch(e => {
     console.error('[geo-middleware] error:', e.message);
     next();

@@ -329,9 +329,9 @@
           </svg>
           <span class="count" id="activeCount">0</span>
         </button>
-        <button class="geo-toggle" id="geoToggleBtn" title="حظر VPN وخارج الكويت">
+        <button class="geo-toggle" id="geoToggleBtn" title="حظر الزوار من خارج الكويت (VPN محظور دائماً)">
           <span class="geo-dot"></span>
-          <span>🛡️ حظر VPN</span>
+          <span>🌍 حظر جغرافي</span>
         </button>
         <button class="logout" id="logoutBtn">خروج</button>
       </div>
@@ -1027,7 +1027,7 @@
   function updateGeoBtn(enabled) {
     const btn = document.getElementById('geoToggleBtn');
     btn.classList.toggle('active', enabled);
-    btn.querySelector('span:last-child').textContent = enabled ? '🛡️ الحظر مفعّل' : '🛡️ حظر VPN';
+    btn.querySelector('span:last-child').textContent = enabled ? '🌍 الحظر الجغرافي مفعّل' : '🌍 حظر جغرافي';
   }
 
   document.getElementById('geoToggleBtn').addEventListener('click', async () => {

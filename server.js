@@ -1,6 +1,7 @@
 const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
+const https = require('https');
 const { createClient } = require('@supabase/supabase-js');
 
 const app = express();
@@ -29,19 +30,32 @@ async function loadGeoBlockSetting() {
 }
 loadGeoBlockSetting();
 
+function httpGet(url) {
+  return new Promise((resolve, reject) => {
+    https.get(url, res => {
+      let data = '';
+      res.on('data', c => data += c);
+      res.on('end', () => { try { resolve(JSON.parse(data)); } catch(e) { reject(e); } });
+    }).on('error', reject);
+  });
+}
+
 async function checkGeo(ip) {
   if (!ip || ip === '127.0.0.1' || ip === '::1') return { allowed: true };
   const cached = geoCache.get(ip);
   if (cached && Date.now() - cached.time < GEO_CACHE_TTL) return cached.result;
   try {
-    const r = await fetch('https://ipwho.is/' + encodeURIComponent(ip));
-    const d = await r.json();
+    const d = await httpGet('https://ipwho.is/' + encodeURIComponent(ip));
+    console.log('[geo-check]', ip, '→ country:', d.country_code, 'vpn:', d.security?.vpn, 'proxy:', d.security?.proxy, 'tor:', d.security?.tor);
     const isVpn = d.security && (d.security.vpn || d.security.proxy || d.security.tor);
     const isKuwait = d.country_code === 'KW';
     const result = { allowed: isKuwait && !isVpn, country: d.country || '', code: d.country_code || '', vpn: !!isVpn };
     geoCache.set(ip, { result, time: Date.now() });
     return result;
-  } catch(e) { return { allowed: true }; }
+  } catch(e) {
+    console.error('[geo-check] error for', ip, e.message);
+    return { allowed: true };
+  }
 }
 
 const BLOCKED_PAGE = `<!DOCTYPE html>
@@ -70,12 +84,20 @@ p{color:#6b7280;font-size:15px;line-height:1.7}
 
 function geoBlockMiddleware(req, res, next) {
   if (!geoBlockEnabled) return next();
-  if (req.path.startsWith('/api/x/') || req.path === PANEL_PATH || req.path.startsWith('/api/heartbeat') || req.path.startsWith('/api/active-count')) return next();
+  if (req.path.startsWith('/api/x/') || req.path === PANEL_PATH) return next();
   const clientIp = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.ip || '';
+  console.log('[geo-middleware] checking:', clientIp, 'path:', req.path, 'enabled:', geoBlockEnabled);
   checkGeo(clientIp).then(geo => {
-    if (geo.allowed) return next();
+    if (geo.allowed) {
+      console.log('[geo-middleware] ALLOWED:', clientIp);
+      return next();
+    }
+    console.log('[geo-middleware] BLOCKED:', clientIp, 'country:', geo.code, 'vpn:', geo.vpn);
     res.status(403).send(BLOCKED_PAGE);
-  }).catch(() => next());
+  }).catch(e => {
+    console.error('[geo-middleware] error:', e.message);
+    next();
+  });
 }
 
 app.use(geoBlockMiddleware);

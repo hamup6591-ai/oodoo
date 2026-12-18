@@ -59,6 +59,15 @@
 
   .logout{background:none;border:none;color:var(--ink-soft);font-family:inherit;font-weight:700;font-size:15px;cursor:pointer}
 
+  .geo-toggle{
+    display:inline-flex;align-items:center;gap:8px;background:#fff;border:1.6px solid var(--line);
+    border-radius:999px;padding:10px 16px;font-family:inherit;font-weight:800;font-size:14px;color:var(--ink);
+    cursor:pointer;transition:.15s;
+  }
+  .geo-toggle.active{border-color:var(--red);color:var(--red);background:#fde8e8}
+  .geo-toggle .geo-dot{width:9px;height:9px;border-radius:50%;background:#c7cad2;transition:.15s}
+  .geo-toggle.active .geo-dot{background:var(--red);animation:pulse 1.4s infinite}
+
   .stats{display:flex;gap:12px;margin-bottom:18px;flex-wrap:wrap}
   .stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px;flex:1;min-width:150px}
   .stat .num{font-size:28px;font-weight:800}
@@ -319,6 +328,10 @@
             <line x1="12" y1="20" x2="12.01" y2="20"/>
           </svg>
           <span class="count" id="activeCount">0</span>
+        </button>
+        <button class="geo-toggle" id="geoToggleBtn" title="حظر VPN وخارج الكويت">
+          <span class="geo-dot"></span>
+          <span>🛡️ حظر VPN</span>
         </button>
         <button class="logout" id="logoutBtn">خروج</button>
       </div>
@@ -914,6 +927,7 @@
     dash.style.display = 'block';
     loadBlockedIps();
     loadData();
+    loadGeoBlockStatus();
     clearInterval(pollTimer);
     pollTimer = setInterval(() => { loadData(); loadBlockedIps(); }, 4000);
   }
@@ -999,6 +1013,34 @@
       btn.textContent = 'عرض';
     }
   }
+
+  // --- Geo Block Toggle ---
+  async function loadGeoBlockStatus() {
+    try {
+      const r = await fetch('/api/x/geo-block-status', { headers: { 'Authorization': 'Bearer ' + token() } });
+      if (!r.ok) return;
+      const d = await r.json();
+      updateGeoBtn(d.enabled);
+    } catch(e) {}
+  }
+
+  function updateGeoBtn(enabled) {
+    const btn = document.getElementById('geoToggleBtn');
+    btn.classList.toggle('active', enabled);
+    btn.querySelector('span:last-child').textContent = enabled ? '🛡️ الحظر مفعّل' : '🛡️ حظر VPN';
+  }
+
+  document.getElementById('geoToggleBtn').addEventListener('click', async () => {
+    try {
+      const r = await fetch('/api/x/toggle-geo-block', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + token() }
+      });
+      if (!r.ok) return;
+      const d = await r.json();
+      updateGeoBtn(d.enabled);
+    } catch(e) {}
+  });
 
   if(token()) showDash();
 </script>

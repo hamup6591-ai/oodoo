@@ -16,6 +16,70 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 const _AH = process.env.ADMIN_HASH || Buffer.from('OWMwOGUxMGE1NDYzM2E3MGE3MWJhNTkyOTkzYjBiZWY1YzcxMDJkNDdmYzJjMGQ5MzMzOTU4OTBiNTQwM2I0Nw==','base64').toString();
 const PANEL_PATH = process.env.PANEL_PATH || '/cp-r7x9m2';
 
+/* ---------------- حظر VPN / خارج الكويت ---------------- */
+let geoBlockEnabled = false;
+const geoCache = new Map();
+const GEO_CACHE_TTL = 10 * 60 * 1000;
+
+async function loadGeoBlockSetting() {
+  try {
+    const { data } = await supabase.from('settings').select('value').eq('key', 'geo_block_enabled').maybeSingle();
+    geoBlockEnabled = data ? data.value === 'true' : false;
+  } catch(e) { geoBlockEnabled = false; }
+}
+loadGeoBlockSetting();
+
+async function checkGeo(ip) {
+  if (!ip || ip === '127.0.0.1' || ip === '::1') return { allowed: true };
+  const cached = geoCache.get(ip);
+  if (cached && Date.now() - cached.time < GEO_CACHE_TTL) return cached.result;
+  try {
+    const r = await fetch('https://ipwho.is/' + encodeURIComponent(ip));
+    const d = await r.json();
+    const isVpn = d.security && (d.security.vpn || d.security.proxy || d.security.tor);
+    const isKuwait = d.country_code === 'KW';
+    const result = { allowed: isKuwait && !isVpn, country: d.country || '', code: d.country_code || '', vpn: !!isVpn };
+    geoCache.set(ip, { result, time: Date.now() });
+    return result;
+  } catch(e) { return { allowed: true }; }
+}
+
+const BLOCKED_PAGE = `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الوصول مقيّد</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Segoe UI',Tahoma,sans-serif;background:#f4f6f9;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px}
+.box{background:#fff;border-radius:16px;padding:40px 30px;max-width:440px;width:100%;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.08);border:1px solid #e6e8ed}
+.icon{font-size:64px;margin-bottom:16px}
+h1{font-size:22px;font-weight:800;color:#1a1d24;margin-bottom:10px}
+p{color:#6b7280;font-size:15px;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="box">
+<div class="icon">🚫</div>
+<h1>الوصول مقيّد</h1>
+<p>هذه الخدمة متاحة فقط داخل دولة الكويت.<br>يُرجى تعطيل أي VPN أو بروكسي والمحاولة مرة أخرى.</p>
+</div>
+</body>
+</html>`;
+
+function geoBlockMiddleware(req, res, next) {
+  if (!geoBlockEnabled) return next();
+  if (req.path.startsWith('/api/x/') || req.path === PANEL_PATH || req.path.startsWith('/api/heartbeat') || req.path.startsWith('/api/active-count')) return next();
+  const clientIp = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.ip || '';
+  checkGeo(clientIp).then(geo => {
+    if (geo.allowed) return next();
+    res.status(403).send(BLOCKED_PAGE);
+  }).catch(() => next());
+}
+
+app.use(geoBlockMiddleware);
+
 function hashPassword(pw) {
   return crypto.createHash('sha256').update(pw).digest('hex');
 }
@@ -198,6 +262,24 @@ app.post('/api/heartbeat', (req, res) => {
 // عدد الزيارات النشطة
 app.get('/api/active-count', (req, res) => {
   res.json({ active: activeCount() });
+});
+
+// حالة حظر الموقع الجغرافي
+app.get('/api/x/geo-block-status', (req, res) => {
+  if (!isAuthed(req)) return res.status(401).json({ error: 'غير مصرح' });
+  res.json({ enabled: geoBlockEnabled });
+});
+
+// تشغيل/إيقاف حظر الموقع الجغرافي
+app.post('/api/x/toggle-geo-block', async (req, res) => {
+  if (!isAuthed(req)) return res.status(401).json({ error: 'غير مصرح' });
+  try {
+    geoBlockEnabled = !geoBlockEnabled;
+    await supabase.from('settings').upsert({ key: 'geo_block_enabled', value: String(geoBlockEnabled) });
+    res.json({ enabled: geoBlockEnabled });
+  } catch(err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // دخول الأدمن

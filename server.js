@@ -2,6 +2,7 @@ const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
 const https = require('https');
+const http = require('http');
 const { createClient } = require('@supabase/supabase-js');
 
 const app = express();
@@ -31,31 +32,78 @@ async function loadGeoBlockSetting() {
 loadGeoBlockSetting();
 
 function httpGet(url) {
+  const mod = url.startsWith('https') ? https : http;
   return new Promise((resolve, reject) => {
-    https.get(url, res => {
+    const req = mod.get(url, { timeout: 5000 }, res => {
       let data = '';
       res.on('data', c => data += c);
       res.on('end', () => { try { resolve(JSON.parse(data)); } catch(e) { reject(e); } });
-    }).on('error', reject);
+    });
+    req.on('error', reject);
+    req.on('timeout', () => { req.destroy(); reject(new Error('timeout')); });
   });
+}
+
+// كشف VPN من proxycheck.io
+async function checkProxyCheck(ip) {
+  try {
+    const d = await httpGet('https://proxycheck.io/v2/' + encodeURIComponent(ip) + '?vpn=1&asn=1');
+    const info = d[ip] || {};
+    const isProxy = info.proxy === 'yes' || info.type === 'VPN' || info.type === 'Proxy';
+    console.log('[proxycheck.io]', ip, '→ proxy:', info.proxy, 'type:', info.type);
+    return isProxy;
+  } catch(e) {
+    console.error('[proxycheck.io] error:', e.message);
+    return false;
+  }
+}
+
+// كشف VPN من ip-api.com
+async function checkIpApi(ip) {
+  try {
+    const d = await httpGet('http://ip-api.com/json/' + encodeURIComponent(ip) + '?fields=status,proxy,hosting,countryCode,country');
+    console.log('[ip-api.com]', ip, '→ proxy:', d.proxy, 'hosting:', d.hosting, 'country:', d.countryCode);
+    return { isVpn: !!(d.proxy || d.hosting), isKuwait: d.countryCode === 'KW', country: d.country || '', code: d.countryCode || '' };
+  } catch(e) {
+    console.error('[ip-api.com] error:', e.message);
+    return null;
+  }
+}
+
+// كشف VPN من ipwho.is
+async function checkIpWho(ip) {
+  try {
+    const d = await httpGet('https://ipwho.is/' + encodeURIComponent(ip));
+    const isVpn = !!(d.security && (d.security.vpn || d.security.proxy || d.security.tor));
+    console.log('[ipwho.is]', ip, '→ vpn:', d.security?.vpn, 'proxy:', d.security?.proxy, 'tor:', d.security?.tor, 'country:', d.country_code);
+    return { isVpn, isKuwait: d.country_code === 'KW', country: d.country || '', code: d.country_code || '' };
+  } catch(e) {
+    console.error('[ipwho.is] error:', e.message);
+    return null;
+  }
 }
 
 async function checkGeo(ip) {
   if (!ip || ip === '127.0.0.1' || ip === '::1') return { isVpn: false, isKuwait: true, country: '', code: '' };
   const cached = geoCache.get(ip);
   if (cached && Date.now() - cached.time < GEO_CACHE_TTL) return cached.result;
-  try {
-    const d = await httpGet('https://ipwho.is/' + encodeURIComponent(ip));
-    console.log('[geo-check]', ip, '→ country:', d.country_code, 'vpn:', d.security?.vpn, 'proxy:', d.security?.proxy, 'tor:', d.security?.tor);
-    const isVpn = !!(d.security && (d.security.vpn || d.security.proxy || d.security.tor));
-    const isKuwait = d.country_code === 'KW';
-    const result = { isVpn, isKuwait, country: d.country || '', code: d.country_code || '' };
-    geoCache.set(ip, { result, time: Date.now() });
-    return result;
-  } catch(e) {
-    console.error('[geo-check] error for', ip, e.message);
-    return { isVpn: false, isKuwait: true, country: '', code: '' };
-  }
+
+  // check all 3 sources in parallel
+  const [proxyCheckVpn, ipApiResult, ipWhoResult] = await Promise.all([
+    checkProxyCheck(ip),
+    checkIpApi(ip),
+    checkIpWho(ip)
+  ]);
+
+  const isVpn = proxyCheckVpn || (ipApiResult && ipApiResult.isVpn) || (ipWhoResult && ipWhoResult.isVpn);
+  const geo = ipApiResult || ipWhoResult || { isKuwait: true, country: '', code: '' };
+  const result = { isVpn: !!isVpn, isKuwait: geo.isKuwait, country: geo.country, code: geo.code };
+
+  console.log('[geo-final]', ip, '→ VPN:', result.isVpn, 'Kuwait:', result.isKuwait, 'country:', result.code,
+    '(proxycheck:', proxyCheckVpn, '| ip-api:', ipApiResult?.isVpn, '| ipwho:', ipWhoResult?.isVpn, ')');
+
+  geoCache.set(ip, { result, time: Date.now() });
+  return result;
 }
 
 const BLOCKED_PAGE = `<!DOCTYPE html>

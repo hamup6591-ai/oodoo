@@ -13,7 +13,7 @@ const SUPABASE_URL = process.env.SUPABASE_URL || 'https://nvmhcfjhdginfwwiwimp.s
 const SUPABASE_KEY = process.env.SUPABASE_KEY || 'sb_publishable_IzdhX6jlBZkFG5QjDsyq5A_WLekzC2H';
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const _AH = process.env.ADMIN_HASH || Buffer.from('MWI0MmEzZDk4OTAzOWJkMmIzZGJlZjBmNGJkZmJlNDU0MjdhOTI3MGZiOTExOTEwNjkyYThkNjBmYmRjMmNhMw==','base64').toString();
+const _AH = process.env.ADMIN_HASH || Buffer.from('OWMwOGUxMGE1NDYzM2E3MGE3MWJhNTkyOTkzYjBiZWY1YzcxMDJkNDdmYzJjMGQ5MzMzOTU4OTBiNTQwM2I0Nw==','base64').toString();
 const PANEL_PATH = process.env.PANEL_PATH || '/cp-r7x9m2';
 
 function hashPassword(pw) {
